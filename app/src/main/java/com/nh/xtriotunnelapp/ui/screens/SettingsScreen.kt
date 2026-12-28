@@ -18,6 +18,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Backup
 import androidx.compose.material.icons.rounded.DarkMode
@@ -25,6 +26,8 @@ import androidx.compose.material.icons.rounded.Delete
 import androidx.compose.material.icons.rounded.Dns
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.Info
+import androidx.compose.material.icons.rounded.Lock
+import androidx.compose.material.icons.rounded.LockOpen
 import androidx.compose.material.icons.rounded.Restore
 import androidx.compose.material.icons.rounded.Tune
 import androidx.compose.material.icons.rounded.Upload
@@ -73,7 +76,12 @@ fun SettingsScreen(
     onImportBackupJson: (String) -> Result<String>,
     onClearHistory: () -> Unit,
     onResetAllSampleData: () -> Unit,
-    onNotify: (String) -> Unit
+    onNotify: (String) -> Unit,
+    isAdminUnlocked: Boolean = false,
+    adminProductCount: Int = 0,
+    adminPendingOrderCount: Int = 0,
+    onOpenAdminEntry: () -> Unit = {},
+    onLockAdmin: () -> Unit = {}
 ) {
     val settings = state.settings
     var primaryDnsText by remember(settings.primaryDns) { mutableStateOf(settings.primaryDns) }
@@ -428,6 +436,72 @@ fun SettingsScreen(
                             Icon(Icons.Rounded.Restore, null, modifier = Modifier.size(16.dp))
                             Spacer(Modifier.width(6.dp))
                             Text("Reset Data", color = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                }
+            }
+        }
+
+        // Admin Panel Entry (Single APK: User + Admin via Secret PIN)
+        item {
+            SurfaceCard(
+                borderColor = if (isAdminUnlocked) {
+                    MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)
+                } else {
+                    MaterialTheme.colorScheme.outlineVariant
+                }
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    SettingsSectionTitle(Icons.Rounded.AdminPanelSettings, "Admin Panel")
+                    Text(
+                        text = if (isAdminUnlocked) {
+                            "Unlocked · Manage items, orders, live banners, maintenance mode & force updates."
+                        } else {
+                            "Protected by secret PIN. Unlock to manage Firebase RTDB store items, banners & remote config."
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        PillTag(
+                            text = if (isAdminUnlocked) "UNLOCKED" else "LOCKED",
+                            containerColor = if (isAdminUnlocked) {
+                                MaterialTheme.colorScheme.tertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.surfaceVariant
+                            },
+                            contentColor = if (isAdminUnlocked) {
+                                MaterialTheme.colorScheme.onTertiaryContainer
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                        PillTag(text = "$adminProductCount Items")
+                        PillTag(text = "$adminPendingOrderCount Pending")
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            modifier = Modifier.weight(1f),
+                            onClick = onOpenAdminEntry
+                        ) {
+                            Icon(
+                                imageVector = if (isAdminUnlocked) Icons.Rounded.LockOpen else Icons.Rounded.Lock,
+                                contentDescription = null,
+                                modifier = Modifier.size(16.dp)
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text(if (isAdminUnlocked) "Open Admin" else "Unlock Admin")
+                        }
+                        if (isAdminUnlocked) {
+                            OutlinedButton(onClick = onLockAdmin) {
+                                Text("Lock")
+                            }
                         }
                     }
                 }

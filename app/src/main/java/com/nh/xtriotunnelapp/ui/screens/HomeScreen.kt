@@ -27,6 +27,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.ArrowDownward
 import androidx.compose.material.icons.rounded.ArrowUpward
 import androidx.compose.material.icons.rounded.Autorenew
@@ -64,8 +65,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.nh.xtriotunnelapp.data.backend.HomeBanner
+import com.nh.xtriotunnelapp.data.backend.RemoteAppConfig
 import com.nh.xtriotunnelapp.model.ConnectionState
 import com.nh.xtriotunnelapp.model.DiagnosticStatus
+import com.nh.xtriotunnelapp.ui.components.HomeLiveBannerStrip
 import com.nh.xtriotunnelapp.ui.components.LatencyPill
 import com.nh.xtriotunnelapp.ui.components.PillTag
 import com.nh.xtriotunnelapp.ui.components.RegionBadge
@@ -90,7 +94,11 @@ fun HomeScreen(
     onToggleAutoReconnect: () -> Unit,
     onTogglePayloadInjection: () -> Unit,
     onToggleSniOverride: () -> Unit,
-    onToggleDnsGuard: () -> Unit
+    onToggleDnsGuard: () -> Unit,
+    liveBanners: List<HomeBanner> = emptyList(),
+    remoteAppConfig: RemoteAppConfig = RemoteAppConfig(),
+    isAdminUnlocked: Boolean = false,
+    onOpenAdminEntry: () -> Unit = {}
 ) {
     val activeServer = state.activeServer
     val activeTweak = state.activeTweak
@@ -148,13 +156,37 @@ fun HomeScreen(
                         )
                     }
                 }
-                IconButton(onClick = onToggleDarkMode) {
-                    Icon(
-                        imageVector = if (state.settings.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                        contentDescription = "Toggle Theme",
-                        tint = MaterialTheme.colorScheme.onSurface
-                    )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onOpenAdminEntry) {
+                        Icon(
+                            imageVector = Icons.Rounded.AdminPanelSettings,
+                            contentDescription = if (isAdminUnlocked) "Open Admin Panel" else "Admin Unlock",
+                            tint = if (isAdminUnlocked) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.onSurfaceVariant
+                            }
+                        )
+                    }
+                    IconButton(onClick = onToggleDarkMode) {
+                        Icon(
+                            imageVector = if (state.settings.darkMode) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = "Toggle Theme",
+                            tint = MaterialTheme.colorScheme.onSurface
+                        )
+                    }
                 }
+            }
+        }
+
+        // Live Home Banners & Announcement Notice (from /banners & /app_config)
+        if ((remoteAppConfig.announcementEnabled && remoteAppConfig.announcementText.isNotBlank()) || liveBanners.isNotEmpty()) {
+            item {
+                HomeLiveBannerStrip(
+                    config = remoteAppConfig,
+                    banners = liveBanners,
+                    onBannerClick = onOpenAdminEntry
+                )
             }
         }
 

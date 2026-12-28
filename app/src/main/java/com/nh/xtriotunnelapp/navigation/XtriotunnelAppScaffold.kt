@@ -16,39 +16,61 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.nh.xtriotunnelapp.ui.components.AdminPinDialog
+import com.nh.xtriotunnelapp.ui.components.ForceUpdateDialog
+import com.nh.xtriotunnelapp.ui.components.MaintenanceModeDialog
+import com.nh.xtriotunnelapp.ui.screens.AdminPanelScreen
 import com.nh.xtriotunnelapp.ui.screens.HomeScreen
 import com.nh.xtriotunnelapp.ui.screens.LogsScreen
 import com.nh.xtriotunnelapp.ui.screens.ServersScreen
 import com.nh.xtriotunnelapp.ui.screens.SettingsScreen
 import com.nh.xtriotunnelapp.ui.screens.TweaksScreen
+import com.nh.xtriotunnelapp.viewmodel.AdminViewModel
 import com.nh.xtriotunnelapp.viewmodel.XtriotunnelViewModel
 import kotlinx.coroutines.launch
 
+private const val ADMIN_PANEL_ROUTE = "admin_panel"
+
 @Composable
-fun XtriotunnelAppScaffold(viewModel: XtriotunnelViewModel) {
+fun XtriotunnelAppScaffold(
+    viewModel: XtriotunnelViewModel,
+    adminViewModel: AdminViewModel = viewModel()
+) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
+    val adminState by adminViewModel.uiState.collectAsStateWithLifecycle()
     val navController = rememberNavController()
     val navBackStackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = navBackStackEntry?.destination?.route ?: AppRoute.HOME.route
     val snackbarHostState = remember { SnackbarHostState() }
     val scope = rememberCoroutineScope()
     var logsInitialTab by remember { mutableIntStateOf(0) }
+    var showAdminPinDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(state.statusMessage) {
         val msg = state.statusMessage
         if (msg != null) {
             snackbarHostState.showSnackbar(msg)
             viewModel.consumeStatusMessage()
+        }
+    }
+
+    LaunchedEffect(adminState.statusMessage) {
+        val msg = adminState.statusMessage
+        if (msg != null) {
+            snackbarHostState.showSnackbar(msg)
+            adminViewModel.consumeStatusMessage()
         }
     }
 
@@ -59,6 +81,20 @@ fun XtriotunnelAppScaffold(viewModel: XtriotunnelViewModel) {
             }
             launchSingleTop = true
             restoreState = true
+        }
+    }
+
+    fun openAdminPanel() {
+        navController.navigate(ADMIN_PANEL_ROUTE) {
+            launchSingleTop = true
+        }
+    }
+
+    fun openAdminEntry() {
+        if (adminState.isAdminUnlocked) {
+            openAdminPanel()
+        } else {
+            showAdminPinDialog = true
         }
     }
 
@@ -73,28 +109,30 @@ fun XtriotunnelAppScaffold(viewModel: XtriotunnelViewModel) {
         containerColor = MaterialTheme.colorScheme.background,
         snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
         bottomBar = {
-            NavigationBar(
-                containerColor = MaterialTheme.colorScheme.surface,
-                contentColor = MaterialTheme.colorScheme.onSurface
-            ) {
-                AppRoute.entries.forEach { destination ->
-                    val selected = currentRoute == destination.route
-                    NavigationBarItem(
-                        selected = selected,
-                        onClick = {
-                            if (destination == AppRoute.LOGS && currentRoute != AppRoute.LOGS.route) {
-                                logsInitialTab = 0
-                            }
-                            navigateTo(destination)
-                        },
-                        icon = { Icon(destination.icon, contentDescription = destination.label) },
-                        label = { Text(destination.label) },
-                        colors = NavigationBarItemDefaults.colors(
-                            selectedIconColor = MaterialTheme.colorScheme.primary,
-                            selectedTextColor = MaterialTheme.colorScheme.primary,
-                            indicatorColor = MaterialTheme.colorScheme.primaryContainer
+            if (currentRoute != ADMIN_PANEL_ROUTE) {
+                NavigationBar(
+                    containerColor = MaterialTheme.colorScheme.surface,
+                    contentColor = MaterialTheme.colorScheme.onSurface
+                ) {
+                    AppRoute.entries.forEach { destination ->
+                        val selected = currentRoute == destination.route
+                        NavigationBarItem(
+                            selected = selected,
+                            onClick = {
+                                if (destination == AppRoute.LOGS && currentRoute != AppRoute.LOGS.route) {
+                                    logsInitialTab = 0
+                                }
+                                navigateTo(destination)
+                            },
+                            icon = { Icon(destination.icon, contentDescription = destination.label) },
+                            label = { Text(destination.label) },
+                            colors = NavigationBarItemDefaults.colors(
+                                selectedIconColor = MaterialTheme.colorScheme.primary,
+                                selectedTextColor = MaterialTheme.colorScheme.primary,
+                                indicatorColor = MaterialTheme.colorScheme.primaryContainer
+                            )
                         )
-                    )
+                    }
                 }
             }
         }
@@ -135,7 +173,11 @@ fun XtriotunnelAppScaffold(viewModel: XtriotunnelViewModel) {
                         },
                         onToggleDnsGuard = {
                             viewModel.updateSettings { it.copy(dnsGuardEnabled = !it.dnsGuardEnabled) }
-                        }
+                        },
+                        liveBanners = adminState.activeBanners,
+                        remoteAppConfig = adminState.appConfig,
+                        isAdminUnlocked = adminState.isAdminUnlocked,
+                        onOpenAdminEntry = ::openAdminEntry
                     )
                 }
 
@@ -192,10 +234,70 @@ fun XtriotunnelAppScaffold(viewModel: XtriotunnelViewModel) {
                         onImportBackupJson = viewModel::importBackupJson,
                         onClearHistory = viewModel::clearSessionHistory,
                         onResetAllSampleData = viewModel::resetAllSampleData,
-                        onNotify = ::notify
+                        onNotify = ::notify,
+                        isAdminUnlocked = adminState.isAdminUnlocked,
+                        adminProductCount = adminState.stats.totalItems,
+                        adminPendingOrderCount = adminState.stats.pendingOrders,
+                        onOpenAdminEntry = ::openAdminEntry,
+                        onLockAdmin = adminViewModel::lockAdmin
+                    )
+                }
+
+                composable(ADMIN_PANEL_ROUTE) {
+                    AdminPanelScreen(
+                        state = adminState,
+                        onNavigateBack = { navController.popBackStack() },
+                        onLockAdmin = {
+                            adminViewModel.lockAdmin()
+                            navController.popBackStack()
+                        },
+                        onRefreshRemote = { adminViewModel.refreshAllFromRemote(silent = false) },
+                        onPushAllRemote = adminViewModel::pushAllToRemote,
+                        onSaveProduct = adminViewModel::saveProduct,
+                        onDeleteProduct = adminViewModel::deleteProduct,
+                        onToggleProductActive = adminViewModel::toggleProductActive,
+                        onSaveCategory = adminViewModel::saveCategory,
+                        onDeleteCategory = adminViewModel::deleteCategory,
+                        onSaveOrder = adminViewModel::saveOrder,
+                        onUpdateOrderStatus = adminViewModel::updateOrderStatus,
+                        onDeleteOrder = adminViewModel::deleteOrder,
+                        onSaveBanner = adminViewModel::saveBanner,
+                        onToggleBannerActive = adminViewModel::toggleBannerActive,
+                        onDeleteBanner = adminViewModel::deleteBanner,
+                        onUpdateAppConfig = adminViewModel::updateAppConfig,
+                        onResetDemoData = adminViewModel::resetSeedData
                     )
                 }
             }
         }
+    }
+
+    // Remote Maintenance Mode & Force Update Dialogs (bypassed when Admin is unlocked)
+    if (adminState.shouldShowMaintenance && !showAdminPinDialog) {
+        MaintenanceModeDialog(
+            config = adminState.appConfig,
+            onRequestAdminUnlock = { showAdminPinDialog = true }
+        )
+    } else if (adminState.shouldShowForceUpdate && !showAdminPinDialog) {
+        ForceUpdateDialog(
+            config = adminState.appConfig,
+            onDismissForSession = adminViewModel::dismissUpdateDialogForSession,
+            onRequestAdminUnlock = { showAdminPinDialog = true }
+        )
+    }
+
+    // Secret PIN Unlock Dialog
+    if (showAdminPinDialog) {
+        AdminPinDialog(
+            onDismiss = { showAdminPinDialog = false },
+            onSubmitPin = { enteredPin ->
+                val unlocked = adminViewModel.unlockAdmin(enteredPin)
+                if (unlocked) {
+                    showAdminPinDialog = false
+                    openAdminPanel()
+                }
+                unlocked
+            }
+        )
     }
 }
